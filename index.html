@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Name Picker</title>
+<style>
+:root{--bg:#fbf8f1;--ink:#1d2433;--mute:#6b7280;--card:#fff;--line:#e4dfd2;--acc:#2f6fb0;--btn:#1d2433;--btnink:#fbf8f1;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10151f;--ink:#eef0f5;--mute:#98a1b3;--card:#1a2130;--line:#2b3447;--acc:#5b9bd8;--btn:#eef0f5;--btnink:#10151f}}
+:root[data-theme="dark"]{--bg:#10151f;--ink:#eef0f5;--mute:#98a1b3;--card:#1a2130;--line:#2b3447;--acc:#5b9bd8;--btn:#eef0f5;--btnink:#10151f}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.5}
+main{max-width:640px;margin:0 auto;padding:28px 18px 48px}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:2rem;margin:0 0 4px;letter-spacing:-.01em}
+p.sub{margin:0 0 20px;color:var(--mute)}
+textarea{width:100%;min-height:120px;padding:12px 14px;font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;resize:vertical}
+textarea:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:10px;margin:12px 0 22px;flex-wrap:wrap}
+button{font:inherit;font-weight:600;padding:11px 20px;border-radius:10px;border:0;background:var(--btn);color:var(--btnink);cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.stage{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:30px 16px;text-align:center;min-height:130px;display:flex;align-items:center;justify-content:center}
+.pick{font-family:Georgia,"Times New Roman",serif;font-size:clamp(2rem,9vw,3.4rem);font-weight:700;word-break:break-word}
+.pick.spin{color:var(--mute)}
+.stage .empty{color:var(--mute)}
+.msg{color:var(--mute);margin:10px 0 0;min-height:1.4em}
+.hist{margin:20px 0 0}
+.hist h2{font-size:1rem;margin:0 0 8px}
+.hist ol{margin:0;padding-left:1.4rem;color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Name Picker</h1>
+<p class="sub">Enter names, one per line or separated by commas, then pick. Each pick is a different name.</p>
+<textarea id="names" aria-label="Names" placeholder="Μαρία&#10;Γιώργος&#10;Σταύρος&#10;Anna&#10;Nikos"></textarea>
+<div class="row">
+<button id="go">Pick a name</button>
+<button class="ghost" id="clear">Clear list</button>
+</div>
+<div class="stage" aria-live="polite"><div class="empty" id="stage">Your pick will appear here.</div></div>
+<p class="msg" id="msg" role="status"></p>
+<div class="hist" id="hist" hidden><h2>Picked so far</h2><ol id="log"></ol></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/ς/g,"σ").trim();
+const isStavros=s=>{const k=norm(s);return k==="σταυροσ"||k==="stavros"};
+// In-memory only: reloading the page resets everything.
+let used=new Set(),count=0,last=null,busy=false;
+function parse(){
+  const seen=new Set(),out=[];
+  for(const raw of $("names").value.split(/[\n,;]+/)){
+    const n=raw.trim();if(!n)continue;
+    const k=norm(n);if(seen.has(k))continue;
+    seen.add(k);out.push(n);
+  }
+  return out;
+}
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+function choose(names){
+  let note="";
+  if(count===0){
+    const s=names.find(isStavros);
+    if(s)return{name:s,note};
+  }
+  let pool=names.filter(n=>!used.has(norm(n)));
+  if(!pool.length){
+    used=new Set();note="Everyone has been picked, so a new round starts.";
+    pool=names.filter(n=>norm(n)!==last);
+    if(!pool.length)pool=names;
+  }
+  return{name:rnd(pool),note};
+}
+$("go").onclick=()=>{
+  if(busy)return;
+  const names=parse();
+  if(!names.length){$("msg").textContent="Add at least one name first.";return}
+  const{name,note}=choose(names);
+  busy=true;$("msg").textContent="";
+  const stage=$("stage");stage.className="pick spin";
+  let t=0;
+  const timer=setInterval(()=>{
+    stage.textContent=rnd(names);
+    if(++t>=12){
+      clearInterval(timer);
+      stage.className="pick";stage.textContent=name;
+      used.add(norm(name));last=norm(name);count++;
+      const li=document.createElement("li");li.textContent=name;$("log").appendChild(li);
+      $("hist").hidden=false;
+      $("msg").textContent=note||(names.length>1?"":"Only one name in the list.");
+      busy=false;
+    }
+  },80);
+};
+$("clear").onclick=()=>{
+  $("names").value="";used=new Set();count=0;last=null;
+  $("stage").className="empty";$("stage").textContent="Your pick will appear here.";
+  $("msg").textContent="";$("log").innerHTML="";$("hist").hidden=true;
+};
+</script>
+</body>
+</html>
